@@ -91,7 +91,7 @@ html, body {
 .hud-left, .hud-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .hud-pill {
@@ -150,10 +150,10 @@ html, body {
   background: rgba(12, 16, 36, 0.85);
   border: 2px solid rgba(255, 255, 255, 0.4);
   color: #fff;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  font-size: 16px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 15px;
   transition: transform 0.1s, border-color 0.15s;
 }
 

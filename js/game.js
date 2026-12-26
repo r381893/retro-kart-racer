@@ -39,9 +39,6 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
-  renderer.outputEncoding = THREE.sRGBEncoding;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.5, 1800);
@@ -59,7 +56,8 @@
   resizeRenderer();
 
   // Touch & Auto-Gas state
-  const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || window.matchMedia("(pointer: coarse)").matches;
+  const forceTouch = new URLSearchParams(window.location.search).get("touch") === "1";
+  const isTouchDevice = forceTouch || (navigator.maxTouchPoints || 0) > 0 || window.matchMedia("(pointer: coarse)").matches;
   let autoGas = isTouchDevice;
   if (isTouchDevice) {
     document.body.classList.add("touch-mode");
@@ -542,7 +540,6 @@
     sg.fillStyle = sGrad;
     sg.fillRect(0, 0, 16, 256);
     const skyTex = new THREE.CanvasTexture(skyC);
-    skyTex.encoding = THREE.sRGBEncoding;
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(1200, 20, 16),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
