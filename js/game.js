@@ -22,7 +22,9 @@
   const countdownEl = document.getElementById("countdown-display");
   const alertBanner = document.getElementById("alert-banner");
   const popupLayer = document.getElementById("popup-layer");
+  const btnAutoGas = document.getElementById("btn-auto-gas");
   const btnMute = document.getElementById("btn-mute");
+  const gameShell = document.getElementById("game-shell");
 
   const screens = {
     title: document.getElementById("screen-title"),
@@ -35,12 +37,38 @@
   // Three.js Renderer, Scene & Camera
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(960, 540, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.outputEncoding = THREE.sRGBEncoding;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.5, 1600);
+  const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.5, 1800);
+
+  function resizeRenderer() {
+    const rect = gameShell.getBoundingClientRect();
+    const w = Math.max(320, Math.round(rect.width));
+    const h = Math.max(200, Math.round(rect.height));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resizeRenderer);
+  window.addEventListener("orientationchange", () => setTimeout(resizeRenderer, 120));
+  resizeRenderer();
+
+  // Touch & Auto-Gas state
+  const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || window.matchMedia("(pointer: coarse)").matches;
+  let autoGas = isTouchDevice;
+  if (isTouchDevice) {
+    document.body.classList.add("touch-mode");
+  }
+  function updateAutoGasUI() {
+    btnAutoGas.classList.toggle("active", autoGas);
+    btnAutoGas.title = autoGas ? "自動油門：開啟" : "自動油門：關閉";
+  }
+  updateAutoGasUI();
 
   let worldGroup = null;
   let trafficLightMats = [];
@@ -499,7 +527,27 @@
 
     const def = tr.def;
     scene.background = new THREE.Color(def.skyColor);
-    scene.fog = new THREE.Fog(def.fogColor, 180, 920);
+    scene.fog = new THREE.Fog(def.fogColor, 180, 960);
+
+    // 3D Atmospheric Gradient Sky Dome
+    const skyC = document.createElement("canvas");
+    skyC.width = 16;
+    skyC.height = 256;
+    const sg = skyC.getContext("2d");
+    const sGrad = sg.createLinearGradient(0, 0, 0, 256);
+    sGrad.addColorStop(0, def.isNight ? "#020617" : def.skyColor);
+    sGrad.addColorStop(0.46, def.fogColor);
+    sGrad.addColorStop(0.55, def.isNight ? def.fogColor : "#fef9c3");
+    sGrad.addColorStop(1, def.groundColor);
+    sg.fillStyle = sGrad;
+    sg.fillRect(0, 0, 16, 256);
+    const skyTex = new THREE.CanvasTexture(skyC);
+    skyTex.encoding = THREE.sRGBEncoding;
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1200, 20, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    worldGroup.add(skyDome);
 
     // Lighting
     const hemi = new THREE.HemisphereLight(def.isNight ? "#6366f1" : "#ffffff", def.groundColor, def.ambientIntensity);
@@ -653,6 +701,39 @@
     roadMesh.receiveShadow = true;
     worldGroup.add(roadMesh);
 
+    // 3D Solid Road Side-Walls / Viaduct Thickness beneath the track
+    const wallPos = [];
+    const wallIdx = [];
+    const wallDepth = def.rainbowRoad ? 2.4 : 4.2;
+    for (let i = 0; i <= N; i++) {
+      const f = tr.frames[i % N];
+      const lTop = f.pos.clone().addScaledVector(f.right, -hw);
+      const lBot = lTop.clone().addScaledVector(f.up, -wallDepth);
+      const rTop = f.pos.clone().addScaledVector(f.right, hw);
+      const rBot = rTop.clone().addScaledVector(f.up, -wallDepth);
+      wallPos.push(
+        lTop.x, lTop.y, lTop.z, lBot.x, lBot.y, lBot.z,
+        rTop.x, rTop.y, rTop.z, rBot.x, rBot.y, rBot.z
+      );
+      if (i < N) {
+        const b0 = i * 4, b1 = (i + 1) * 4;
+        wallIdx.push(b0, b0 + 1, b1, b0 + 1, b1 + 1, b1);
+        wallIdx.push(b0 + 2, b1 + 2, b0 + 3, b0 + 3, b1 + 2, b1 + 3);
+      }
+    }
+    const wallGeo = new THREE.BufferGeometry();
+    wallGeo.setAttribute("position", new THREE.Float32BufferAttribute(wallPos, 3));
+    wallGeo.setIndex(wallIdx);
+    wallGeo.computeVertexNormals();
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: def.rainbowRoad ? "#fde047" : (def.isNight ? "#1e1b4b" : "#475569"),
+      roughness: 0.7,
+      emissive: def.rainbowRoad ? "#a855f7" : "#000000",
+      emissiveIntensity: def.rainbowRoad ? 0.5 : 0,
+      side: THREE.DoubleSide
+    });
+    worldGroup.add(new THREE.Mesh(wallGeo, wallMat));
+
     // 3D Start/Finish Checkered Line & Overhead Gantry Arch with Traffic Lights
     const startF = sampleTrack(tr, 0);
     const startMat = new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.6 });
@@ -694,6 +775,27 @@
       gantry.add(bulb);
     });
     worldGroup.add(gantry);
+
+    // 3D Spectator Grandstand beside start line
+    if (!def.rainbowRoad) {
+      [-1, 1].forEach((side) => {
+        const stand = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 36), new THREE.MeshStandardMaterial({ color: "#e2e8f0", roughness: 0.6 }));
+        base.position.y = 3;
+        base.castShadow = true;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(11.5, 1.2, 38), new THREE.MeshStandardMaterial({ color: side < 0 ? "#ef4444" : "#2563eb", roughness: 0.4 }));
+        roof.position.y = 10.5;
+        stand.add(base, roof);
+        [-14, 0, 14].forEach((pz) => {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 5, 8), pillarMat);
+          col.position.set(side * -3.8, 8, pz);
+          stand.add(col);
+        });
+        stand.position.copy(startF.pos).addScaledVector(startF.right, side * (hw + 14)).addScaledVector(startF.tangent, -12);
+        stand.quaternion.copy(startQuat);
+        worldGroup.add(stand);
+      });
+    }
 
     // 3D Boost Pads on track
     const bpMat = new THREE.MeshBasicMaterial({ map: boostPadTex });
@@ -1017,7 +1119,7 @@
   function updatePlayer(dt) {
     const p = player;
     const frame = sampleTrack(track, p.s);
-    const isAccel = keys["ArrowUp"] || keys["KeyW"];
+    const isAccel = keys["ArrowUp"] || keys["KeyW"] || (autoGas && !(keys["ArrowDown"] || keys["KeyS"]));
     const isBrake = keys["ArrowDown"] || keys["KeyS"];
     const steerLeft = keys["ArrowLeft"] || keys["KeyA"];
     const steerRight = keys["ArrowRight"] || keys["KeyD"];
@@ -1701,6 +1803,64 @@
     }
   });
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+  // Multi-Touch Controls Binding for Tablets & Mobile
+  function bindTouchKey(id, code) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const press = (e) => {
+      e.preventDefault();
+      document.body.classList.add("touch-mode");
+      el.classList.add("pressed");
+      keys[code] = true;
+      if (el.setPointerCapture && e.pointerId !== undefined) {
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    };
+    const release = (e) => {
+      e.preventDefault();
+      el.classList.remove("pressed");
+      keys[code] = false;
+    };
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+  }
+
+  bindTouchKey("t-left", "ArrowLeft");
+  bindTouchKey("t-right", "ArrowRight");
+  bindTouchKey("t-gas", "ArrowUp");
+  bindTouchKey("t-brake", "ArrowDown");
+  bindTouchKey("t-drift", "Space");
+
+  const tItem = document.getElementById("t-item");
+  if (tItem) {
+    tItem.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      tItem.classList.add("pressed");
+      useItem();
+    });
+    tItem.addEventListener("pointerup", () => tItem.classList.remove("pressed"));
+    tItem.addEventListener("pointercancel", () => tItem.classList.remove("pressed"));
+  }
+
+  btnAutoGas.addEventListener("click", () => {
+    autoGas = !autoGas;
+    updateAutoGasUI();
+    showAlert(autoGas ? "🟢 自動油門已開啟" : "⚪ 自動油門已關閉", 1.0);
+  });
+
+  // Unlock iOS/iPad Safari Web Audio & guarantee touch controls on first touch
+  window.addEventListener("touchstart", () => {
+    document.body.classList.add("touch-mode");
+    if (!autoGas) {
+      autoGas = true;
+      updateAutoGasUI();
+    }
+  }, { once: true, passive: true });
+  window.addEventListener("pointerdown", () => {
+    if (gameState === "racing" || gameState === "countdown") Audio.startEngine();
+  }, { passive: true });
 
   function togglePause() {
     if (gameState === "racing") {

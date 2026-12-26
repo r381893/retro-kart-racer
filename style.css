@@ -3,28 +3,36 @@
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-body {
+html, body {
   background: radial-gradient(circle at center, #1b1f3b 0%, #0b0d1c 100%);
   color: #fff;
   font-family: "Trebuchet MS", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-  min-height: 100vh;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 #game-shell {
   position: relative;
-  width: min(96vw, 1080px);
+  width: min(96vw, 1120px);
   aspect-ratio: 16 / 9;
+  max-height: 94dvh;
   border: 5px solid #ffd43b;
   border-radius: 14px;
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.7), 0 0 0 4px #1f2447, 0 0 32px rgba(255, 212, 59, 0.25);
   overflow: hidden;
   background: #000;
+  touch-action: none;
 }
 
 #game-canvas {
@@ -662,4 +670,137 @@ kbd {
 .result-rank {
   color: #ffd43b;
   font-weight: 900;
+}
+
+/* Auto-gas indicator */
+.auto-gas-btn {
+  font-size: 13px;
+  font-weight: 900;
+}
+.auto-gas-btn.active {
+  background: linear-gradient(180deg, #16a34a, #15803d);
+  border-color: #86efac;
+  color: #fff;
+}
+
+/* Tablet / Mobile Touch Controls */
+.touch-controls {
+  display: none;
+  position: absolute;
+  inset: auto 0 10px 0;
+  padding: 0 14px;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 6;
+}
+
+body.touch-mode .touch-controls {
+  display: flex;
+}
+
+body.touch-mode .hud-bottom {
+  margin-bottom: 126px;
+}
+
+.touch-left {
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.touch-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+
+.touch-row {
+  display: flex;
+  gap: 10px;
+}
+
+.touch-btn {
+  border: 2.5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  font-weight: 900;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  touch-action: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: transform 0.06s, background 0.08s;
+}
+
+.touch-btn span {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.touch-btn.pressed {
+  transform: scale(0.93);
+  border-color: #ffd43b;
+  background: rgba(255, 212, 59, 0.35);
+}
+
+.steer-btn {
+  width: 78px;
+  height: 78px;
+  font-size: 30px;
+  border-radius: 50%;
+}
+
+.item-btn {
+  width: 64px;
+  height: 58px;
+  font-size: 18px;
+  background: rgba(168, 85, 247, 0.55);
+  border-color: #e9d5ff;
+}
+
+.drift-btn {
+  width: 68px;
+  height: 58px;
+  font-size: 18px;
+  background: rgba(249, 115, 22, 0.58);
+  border-color: #fed7aa;
+}
+
+.brake-btn {
+  width: 62px;
+  height: 48px;
+  font-size: 13px;
+  background: rgba(220, 38, 38, 0.55);
+  border-color: #fca5a5;
+}
+
+.gas-btn {
+  width: 72px;
+  height: 54px;
+  font-size: 15px;
+  background: rgba(22, 163, 74, 0.62);
+  border-color: #86efac;
+}
+
+/* Full-bleed responsive layout on tablets & mobile devices */
+@media (pointer: coarse), (max-width: 1024px) {
+  #game-shell {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    aspect-ratio: auto;
+    border-radius: 0;
+    border-width: 0;
+  }
+
+  .racer-grid, .track-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

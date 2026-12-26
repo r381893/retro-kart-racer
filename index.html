@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>SUPER RETRO KART — 任天堂風格馬路賽車</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -40,6 +40,7 @@
             <span class="coin-dot">●</span>
             <span id="hud-coins">00</span>
           </div>
+          <button id="btn-auto-gas" class="icon-btn auto-gas-btn" title="自動油門開關">A</button>
           <button id="btn-mute" class="icon-btn" title="音效開關 (M)">🔊</button>
           <button id="btn-pause" class="icon-btn" title="暫停 (P / ESC)">⏸</button>
         </div>
@@ -62,6 +63,24 @@
           <div class="speed-readout">
             <span id="hud-speed">0</span>
             <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tablet / Mobile Multi-Touch Controls -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-left">
+          <button id="t-left" class="touch-btn steer-btn" aria-label="向左轉">◀</button>
+          <button id="t-right" class="touch-btn steer-btn" aria-label="向右轉">▶</button>
+        </div>
+        <div class="touch-right">
+          <div class="touch-row">
+            <button id="t-item" class="touch-btn item-btn">🎁<br/><span>道具</span></button>
+            <button id="t-drift" class="touch-btn drift-btn">🔥<br/><span>甩尾</span></button>
+          </div>
+          <div class="touch-row">
+            <button id="t-brake" class="touch-btn brake-btn">煞車</button>
+            <button id="t-gas" class="touch-btn gas-btn">油門</button>
           </div>
         </div>
       </div>
