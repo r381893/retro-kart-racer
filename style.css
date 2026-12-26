@@ -161,15 +161,15 @@ body {
 
 .track-banner {
   position: absolute;
-  top: 94px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(10, 14, 34, 0.86);
   border: 2px solid #ffd43b;
   border-radius: 999px;
-  padding: 6px 20px;
+  padding: 5px 18px;
   font-weight: 800;
-  font-size: 16px;
+  font-size: 14px;
   letter-spacing: 0.05em;
   color: #fff;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
@@ -177,10 +177,10 @@ body {
 
 .countdown-display {
   position: absolute;
-  top: 44%;
+  top: 52%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 92px;
+  font-size: 86px;
   font-weight: 900;
   color: #ffd43b;
   text-shadow: 0 6px 0 #c92a2a, 0 12px 24px rgba(0, 0, 0, 0.7);
@@ -457,18 +457,13 @@ kbd {
   box-shadow: 0 0 18px rgba(255, 212, 59, 0.35);
 }
 
-.racer-avatar {
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 8px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-  font-weight: 900;
-  border: 3px solid #fff;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+.racer-preview-canvas {
+  display: block;
+  margin: 0 auto 4px;
+  width: 82px;
+  height: 72px;
+  background: radial-gradient(circle at 50% 65%, rgba(56, 189, 248, 0.22), rgba(15, 23, 42, 0.4));
+  border-radius: 12px;
 }
 
 .racer-name {

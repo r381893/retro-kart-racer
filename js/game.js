@@ -61,6 +61,7 @@
   let hillOffset = 0;
   let flashAlpha = 0;
   let alertTimer = 0;
+  let camShake = 0;
 
   // Input state
   const keys = {};
@@ -71,6 +72,17 @@
   let rivals = [];
   let hazards = []; // bananas, green_shell, red_shell
   let particles = []; // snow, embers, stars
+  let fxParticles = []; // screen-space drift sparks, tire smoke, dust
+  let popups = []; // floating text popups
+
+  function spawnFx(x, y, vx, vy, color, size, life) {
+    if (fxParticles.length > 140) return;
+    fxParticles.push({ x, y, vx, vy, color, size, life, maxLife: life });
+  }
+
+  function spawnPopup(text, color = "#fde047") {
+    popups.push({ text, color, x: W / 2, y: H - 135, vy: -55, life: 0.95, maxLife: 0.95 });
+  }
 
   function showScreen(name) {
     Object.entries(screens).forEach(([k, el]) => {
@@ -118,14 +130,17 @@
     selectedTrackIdx = trackId;
     initWeather(track.def.weather);
     hazards = [];
+    fxParticles = [];
+    popups = [];
     raceTime = 0;
     skyOffset = 0;
     hillOffset = 0;
     flashAlpha = 0;
+    camShake = 0;
 
     const racer = RACERS[selectedRacerIdx];
     player = {
-      id: "player",
+      id: racer.id,
       name: racer.name,
       isPlayer: true,
       bodyColor: racer.bodyColor,
@@ -237,7 +252,9 @@
 
     if (itemId === "mushroom") {
       player.boostTimer = Math.max(player.boostTimer, 1.45);
+      camShake = Math.max(camShake, 0.25);
       Audio.sfxBoost();
+      spawnPopup("🍄 BOOST!", "#fb923c");
       showAlert("🍄 蘑菇噴射加速！", 1.1);
     } else if (itemId === "banana") {
       hazards.push({
@@ -277,6 +294,7 @@
       showAlert("⭐ 無敵星星發動！", 1.4);
     } else if (itemId === "lightning") {
       flashAlpha = 0.9;
+      camShake = Math.max(camShake, 0.55);
       Audio.sfxLightning();
       showAlert("⚡ 閃電風暴！全體縮小！", 1.6);
       for (const ai of rivals) {
@@ -371,15 +389,44 @@
       // Release drift -> Mini-Turbo!
       if (p.driftCharge >= 1.0) {
         p.boostTimer = Math.max(p.boostTimer, 1.15);
+        camShake = Math.max(camShake, 0.22);
+        spawnPopup("🔥 SUPER TURBO!", "#f97316");
         Audio.sfxBoost();
       } else if (p.driftCharge >= 0.5) {
         p.boostTimer = Math.max(p.boostTimer, 0.6);
+        camShake = Math.max(camShake, 0.14);
+        spawnPopup("⚡ MINI-TURBO!", "#38bdf8");
         Audio.sfxBoost();
       }
       p.driftDir = 0;
       p.driftCharge = 0;
     }
     driftKeyPrev = driftHeld;
+
+    // Emit drift sparks & tire smoke
+    if (p.driftDir !== 0 && p.speed > 4000) {
+      const sparkCol = p.driftCharge >= 1.0 ? "#f97316" : (p.driftCharge >= 0.5 ? "#38bdf8" : "#cbd5e1");
+      for (let side of [-48, 48]) {
+        if (Math.random() < 0.75) {
+          spawnFx(
+            W / 2 + side,
+            H - 44,
+            -p.driftDir * (90 + Math.random() * 140) + (Math.random() - 0.5) * 60,
+            -(40 + Math.random() * 110),
+            sparkCol,
+            p.driftCharge >= 0.5 ? 5 : 4,
+            0.32
+          );
+        }
+      }
+    }
+    if (Math.abs(p.x) > 1.02 && p.speed > 2500 && !track.def.rainbowRoad) {
+      camShake = Math.max(camShake, 0.08);
+      if (Math.random() < 0.65) {
+        const dustCol = track.def.weather === "snow" ? "#e2e8f0" : (track.def.id === 2 ? "#fcd34d" : "#86efac");
+        spawnFx(W / 2 + (Math.random() - 0.5) * 85, H - 36, (Math.random() - 0.5) * 90, -(30 + Math.random() * 60), dustCol, 7, 0.38);
+      }
+    }
 
     // Max speed calculation (coins + star + boost)
     const coinBonus = 1 + Math.min(10, p.coins) * 0.015;
@@ -422,7 +469,11 @@
 
     // Boost pad check
     if (seg.boostPad && Math.abs(p.x - seg.boostPad.x) < seg.boostPad.width) {
-      if (p.boostTimer < 0.7) Audio.sfxBoost();
+      if (p.boostTimer < 0.7) {
+        Audio.sfxBoost();
+        camShake = Math.max(camShake, 0.18);
+        spawnPopup("⚡ SPEED PAD!", "#fde047");
+      }
       p.boostTimer = Math.max(p.boostTimer, 0.95);
     }
 
@@ -488,6 +539,7 @@
       if (dz < 170 && Math.abs(coin.x - p.x) < 0.25) {
         coin.respawnTimer = 7.0;
         p.coins = Math.min(99, p.coins + 1);
+        spawnPopup("+1 🪙", "#fde047");
         Audio.sfxCoin();
       }
     }
@@ -622,6 +674,7 @@
       if (c.respawnTimer > 0) c.respawnTimer = Math.max(0, c.respawnTimer - dt);
     }
     if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.8);
+    if (camShake > 0) camShake = Math.max(0, camShake - dt * 1.6);
     if (alertTimer > 0) {
       alertTimer -= dt;
       if (alertTimer <= 0) alertBanner.classList.add("hidden");
@@ -629,6 +682,20 @@
     for (const pt of particles) {
       pt.x = (pt.x + pt.vx * dt + W) % W;
       pt.y = (pt.y + pt.vy * dt + H) % H;
+    }
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const f = fxParticles[i];
+      f.life -= dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vy += 260 * dt;
+      if (f.life <= 0) fxParticles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.life -= dt;
+      pop.y += pop.vy * dt;
+      if (pop.life <= 0) popups.splice(i, 1);
     }
   }
 
@@ -725,55 +792,106 @@
     const def = track.def;
     const horizonY = Math.round(H * 0.5);
 
-    // Sky gradient
+    // Rich 3-stop sky gradient
     const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
     skyGrad.addColorStop(0, def.skyTop);
-    skyGrad.addColorStop(1, def.skyBottom);
+    skyGrad.addColorStop(0.72, def.skyBottom);
+    skyGrad.addColorStop(1, def.weather === "stars" ? def.skyBottom : "#fef9c3");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, W, horizonY + 4);
 
-    // Stars or Moon for night/space tracks
+    // Celestial bodies (Sun / Moon / Ringed Planet)
     if (def.weather === "stars") {
       ctx.fillStyle = "#ffffff";
-      for (let i = 0; i < 48; i++) {
+      for (let i = 0; i < 64; i++) {
         const sx = ((i * 197 - skyOffset * 1.4) % W + W) % W;
-        const sy = (i * 53) % (horizonY - 24);
-        const tw = 0.5 + 0.5 * Math.sin(elapsed * 4 + i);
-        ctx.globalAlpha = 0.35 + tw * 0.65;
-        ctx.fillRect(sx, sy, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+        const sy = (i * 53) % (horizonY - 18);
+        const tw = 0.4 + 0.6 * Math.sin(elapsed * 4.5 + i);
+        ctx.globalAlpha = 0.3 + tw * 0.7;
+        ctx.fillRect(sx, sy, i % 4 === 0 ? 3 : 2, i % 4 === 0 ? 3 : 2);
       }
       ctx.globalAlpha = 1;
-      // Glowing moon / planet
-      const moonX = ((W * 0.76 - skyOffset * 0.5) % W + W) % W;
+      const moonX = ((W * 0.75 - skyOffset * 0.45) % W + W) % W;
+      const glow = ctx.createRadialGradient(moonX, 78, 12, moonX, 78, 76);
+      glow.addColorStop(0, def.rainbowRoad ? "rgba(192,132,252,0.55)" : "rgba(254,240,138,0.45)");
+      glow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(moonX, 78, 76, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = def.rainbowRoad ? "#c084fc" : "#fef08a";
       ctx.beginPath();
-      ctx.arc(moonX, 74, 28, 0, Math.PI * 2);
+      ctx.arc(moonX, 78, 28, 0, Math.PI * 2);
       ctx.fill();
+      if (def.rainbowRoad) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(moonX, 78, 48, 12, -0.22, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else if (!def.rainbowRoad) {
-      // Retro pixel clouds
-      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-      for (let i = 0; i < 6; i++) {
-        const cx = ((i * 210 - skyOffset * 2.2) % (W + 180) + (W + 180)) % (W + 180) - 90;
-        const cy = 48 + (i % 3) * 34;
-        ctx.fillRect(cx, cy, 74, 18);
-        ctx.fillRect(cx + 14, cy - 12, 46, 14);
+      // Glowing Sun
+      const sunX = ((W * 0.78 - skyOffset * 0.35) % W + W) % W;
+      const sunGlow = ctx.createRadialGradient(sunX, 74, 14, sunX, 74, 88);
+      sunGlow.addColorStop(0, "rgba(254, 249, 195, 0.95)");
+      sunGlow.addColorStop(0.35, "rgba(253, 224, 71, 0.42)");
+      sunGlow.addColorStop(1, "rgba(253, 224, 71, 0)");
+      ctx.fillStyle = sunGlow;
+      ctx.beginPath();
+      ctx.arc(sunX, 74, 88, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Layered retro pixel clouds with shadow underside
+      for (let i = 0; i < 7; i++) {
+        const cx = ((i * 195 - skyOffset * 1.9) % (W + 200) + (W + 200)) % (W + 200) - 100;
+        const cy = 42 + (i % 3) * 32;
+        ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.fillRect(cx + 4, cy + 12, 82, 10);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fillRect(cx, cy, 82, 16);
+        ctx.fillRect(cx + 16, cy - 12, 48, 14);
+        ctx.fillRect(cx + 28, cy - 20, 24, 10);
       }
     }
 
-    // Parallax hills / mountains
+    // Far parallax mountain range
     if (!def.rainbowRoad) {
-      ctx.fillStyle = def.hillColor;
+      ctx.fillStyle = def.horizonColor;
+      ctx.globalAlpha = 0.55;
       ctx.beginPath();
       ctx.moveTo(0, horizonY);
-      const step = 64;
-      for (let x = -step; x <= W + step; x += step) {
-        const worldX = x + hillOffset * 2.5;
-        const ridge = Math.sin(worldX * 0.008) * 34 + Math.cos(worldX * 0.019) * 18;
-        ctx.lineTo(x, horizonY - 38 - ridge);
+      const farStep = 56;
+      for (let x = -farStep; x <= W + farStep; x += farStep) {
+        const wx = x + hillOffset * 1.2;
+        const peak = Math.abs(Math.sin(wx * 0.0055)) * 78 + Math.cos(wx * 0.014) * 22;
+        ctx.lineTo(x, horizonY - 26 - peak);
       }
       ctx.lineTo(W, horizonY);
       ctx.closePath();
       ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Closer rolling hills
+      ctx.fillStyle = def.hillColor;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      const step = 48;
+      for (let x = -step; x <= W + step; x += step) {
+        const worldX = x + hillOffset * 2.6;
+        const ridge = Math.sin(worldX * 0.0085) * 34 + Math.cos(worldX * 0.019) * 16;
+        ctx.lineTo(x, horizonY - 24 - ridge);
+      }
+      ctx.lineTo(W, horizonY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle atmospheric horizon glow
+      const haze = ctx.createLinearGradient(0, horizonY - 28, 0, horizonY + 8);
+      haze.addColorStop(0, "rgba(255,255,255,0)");
+      haze.addColorStop(1, def.weather === "embers" ? "rgba(239,68,68,0.28)" : "rgba(255,255,255,0.22)");
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, horizonY - 28, W, 36);
     }
 
     // Ground base fill below horizon
@@ -782,6 +900,11 @@
   }
 
   function renderWorld(camZ, camX, camDepth, showPlayer) {
+    ctx.save();
+    if (camShake > 0) {
+      const mag = camShake * 10;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
     renderBackground();
 
     const baseSeg = findSegment(camZ);
@@ -835,13 +958,13 @@
         continue;
       }
 
-      const x1 = seg.p1.screen.x, y1 = seg.p1.screen.y + 1, w1 = seg.p1.screen.w;
+      const x1 = seg.p1.screen.x, y1 = seg.p1.screen.y, w1 = seg.p1.screen.w;
       const x2 = seg.p2.screen.x, y2 = seg.p2.screen.y, w2 = seg.p2.screen.w;
 
-      // Grass / Space floor
+      // Grass / Space floor (exact height so it never paints over the closer segment's road!)
       if (!track.def.rainbowRoad) {
         ctx.fillStyle = seg.color.grass;
-        ctx.fillRect(0, y2, W, y1 - y2 + 1);
+        ctx.fillRect(0, y2, W, y1 - y2);
       }
 
       // Rumble strips
@@ -852,6 +975,15 @@
 
       // Road surface
       drawPoly(x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, seg.color.road);
+
+      // Subtle tire-track racing grooves + crisp outer road edge lines
+      if (!track.def.rainbowRoad) {
+        drawPoly(x1 - w1 * 0.72, y1, x1 - w1 * 0.42, y1, x2 - w2 * 0.42, y2, x2 - w2 * 0.72, y2, "rgba(0,0,0,0.08)");
+        drawPoly(x1 + w1 * 0.42, y1, x1 + w1 * 0.72, y1, x2 + w2 * 0.72, y2, x2 + w2 * 0.42, y2, "rgba(0,0,0,0.08)");
+      }
+      const ew1 = w1 * 0.022, ew2 = w2 * 0.022;
+      drawPoly(x1 - w1, y1, x1 - w1 + ew1, y1, x2 - w2 + ew2, y2, x2 - w2, y2, "rgba(255,255,255,0.65)");
+      drawPoly(x1 + w1 - ew1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 - ew2, y2, "rgba(255,255,255,0.65)");
 
       // Start/finish checkered road line
       if (seg.isStartLine) {
@@ -879,17 +1011,27 @@
         });
       }
 
-      // Boost pad on road
+      // Animated neon chevron boost pad
       if (seg.boostPad) {
         const bp = seg.boostPad;
-        const pulse = Math.floor(elapsed * 14 + seg.index) % 2 === 0 ? "#fde047" : "#f97316";
-        drawPoly(
-          x1 + w1 * (bp.x - bp.width * 0.5), y1,
-          x1 + w1 * (bp.x + bp.width * 0.5), y1,
-          x2 + w2 * (bp.x + bp.width * 0.5), y2,
-          x2 + w2 * (bp.x - bp.width * 0.5), y2,
-          pulse
-        );
+        const pulse = Math.floor(elapsed * 16 + seg.index) % 3;
+        const padCol = pulse === 0 ? "#fef08a" : (pulse === 1 ? "#f97316" : "#38bdf8");
+        const l1 = x1 + w1 * (bp.x - bp.width * 0.5);
+        const r1 = x1 + w1 * (bp.x + bp.width * 0.5);
+        const m1 = x1 + w1 * bp.x;
+        const l2 = x2 + w2 * (bp.x - bp.width * 0.5);
+        const r2 = x2 + w2 * (bp.x + bp.width * 0.5);
+        const m2 = x2 + w2 * bp.x;
+        drawPoly(l1, y1, r1, y1, r2, y2, l2, y2, "#0f172a");
+        // Forward-pointing chevron triangle
+        ctx.fillStyle = padCol;
+        ctx.beginPath();
+        ctx.moveTo(l1 + (r1 - l1) * 0.12, y1);
+        ctx.lineTo(m2, y2);
+        ctx.lineTo(r1 - (r1 - l1) * 0.12, y1);
+        ctx.lineTo(m1, (y1 + y2) * 0.55);
+        ctx.closePath();
+        ctx.fill();
       }
 
       maxy = y2;
@@ -910,9 +1052,10 @@
       ctx.clip();
 
       // Static roadside props
+      const cdNum = gameState === "countdown" ? Math.max(1, Math.min(3, lastCountdownNum)) : 0;
       for (const prop of seg.props) {
         const px = sx + prop.offset * sw;
-        Sprites.drawProp(ctx, prop.type, px, sy, scale * prop.scale, sw);
+        Sprites.drawProp(ctx, prop.type, px, sy, scale * prop.scale, sw, elapsed, cdNum);
       }
 
       // Dynamic entities on this segment
@@ -952,6 +1095,7 @@
       const rescueDrop = p.rescueTimer > 0 ? (p.rescueTimer / 0.9) * 120 : 0;
 
       Sprites.drawKart(ctx, W / 2, H - 36 + bounce - rescueDrop, 1.38, {
+        id: p.id,
         bodyColor: p.bodyColor,
         accentColor: p.accentColor,
         hatColor: p.hatColor,
@@ -964,6 +1108,29 @@
         hopOffset,
         time: elapsed
       });
+
+      // Screen-space drift sparks & dust particles
+      for (const f of fxParticles) {
+        ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Floating action popups
+      ctx.textAlign = "center";
+      ctx.font = "900 20px sans-serif";
+      for (const pop of popups) {
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 4;
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1;
 
       // Speed lines during boost
       if (p.boostTimer > 0 || p.starTimer > 0) {
@@ -996,6 +1163,7 @@
       ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
       ctx.fillRect(0, 0, W, H);
     }
+    ctx.restore();
   }
 
   function renderMinimap() {
@@ -1056,6 +1224,7 @@
     const standings = getStandings();
     const rank = standings.findIndex((r) => r.isPlayer) + 1;
     hudPos.textContent = ordinal(rank);
+    hudPos.style.color = rank === 1 ? "#ffd43b" : (rank === 2 ? "#e2e8f0" : (rank === 3 ? "#fb923c" : "#38bdf8"));
     hudLap.textContent = `${Math.min(TOTAL_LAPS, Math.max(1, player.lap))} / ${TOTAL_LAPS}`;
     hudTime.textContent = formatTime(raceTime);
     hudCoins.textContent = String(player.coins).padStart(2, "0");
@@ -1114,7 +1283,7 @@
     const grid = document.getElementById("racer-grid");
     grid.innerHTML = RACERS.map((r, idx) => `
       <div class="racer-card ${idx === selectedRacerIdx ? "selected" : ""}" data-idx="${idx}">
-        <div class="racer-avatar" style="background:${r.bodyColor}">${r.short}</div>
+        <canvas class="racer-preview-canvas" width="96" height="84" data-ridx="${idx}"></canvas>
         <div class="racer-name">${r.name}</div>
         <div class="racer-role">${r.role}</div>
         <div class="stat-row"><span>極速</span><div class="stat-bar"><div class="stat-fill" style="width:${r.stats.speed}%;background:#ef4444"></div></div></div>
@@ -1122,6 +1291,19 @@
         <div class="stat-row"><span>操控</span><div class="stat-bar"><div class="stat-fill" style="width:${r.stats.handle}%;background:#38bdf8"></div></div></div>
       </div>
     `).join("");
+
+    grid.querySelectorAll(".racer-preview-canvas").forEach((c) => {
+      const r = RACERS[Number(c.dataset.ridx)];
+      const pctx = c.getContext("2d");
+      Sprites.drawKart(pctx, 48, 76, 0.78, {
+        id: r.id,
+        bodyColor: r.bodyColor,
+        accentColor: r.accentColor,
+        hatColor: r.hatColor,
+        steer: 0.25,
+        time: 0.4
+      });
+    });
 
     grid.querySelectorAll(".racer-card").forEach((card) => {
       card.addEventListener("click", () => {
